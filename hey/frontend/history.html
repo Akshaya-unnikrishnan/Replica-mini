@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>REPLICA - Browsing History</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: white;
+            color: #333;
+        }
+        header {
+            background-color: #333;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 20px;
+            background: white;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #333;
+            color: white;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .status-phishing {
+            color: red;
+            font-weight: bold;
+        }
+        .status-legitimate {
+            color: green;
+        }
+        .actions {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .btn-danger {
+            background-color: #f44336;
+        }
+        .btn-danger:hover {
+            background-color: #d32f2f;
+        }
+        .no-history {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>REPLICA - Browsing History</h1>
+        <p>View your website browsing history checked by REPLICA</p>
+    </header>
+
+    <div class="container">
+        <div class="actions">
+            <button id="refreshBtn">🔄 Refresh</button>
+            <button id="clearBtn" class="btn-danger">🗑️ Clear History</button>
+        </div>
+        
+        <div id="historyContent">
+            <div class="loading">Loading history...</div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            loadHistory();
+            
+            document.getElementById('refreshBtn').addEventListener('click', loadHistory);
+            document.getElementById('clearBtn').addEventListener('click', clearHistory);
+        });
+        // Send a message to background.js to request history data
+        chrome.runtime.sendMessage({ type: "get_history" }, (response) => {
+      const historyContainer = document.getElementById('historyContainer');
+      if (response.success) {
+        // Display the history data
+        const historyList = document.createElement('ul');
+        response.history.forEach(item => {
+          const listItem = document.createElement('li');
+          listItem.textContent = `${item.timestamp}: ${item.status} - ${item.url}`;
+          historyList.appendChild(listItem);
+        });
+        historyContainer.appendChild(historyList);
+      } else {
+        // Display an error message if fetching history failed
+        historyContainer.textContent = response.error || "No history found.";
+      }
+    });
+
+
+        function loadHistory() {
+            const historyContent = document.getElementById('historyContent');
+            historyContent.innerHTML = '<div class="loading">Loading history...</div>';
+
+            if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+                // In extension context
+                chrome.runtime.sendMessage({ type: 'get_history' }, function(response) {
+                    if (chrome.runtime.lastError) {
+                        console.error("Error retrieving history:", chrome.runtime.lastError);
+                        historyContent.innerHTML = '<div class="no-history">Error retrieving history. Please make sure you are logged in.</div>';
+                        return;
+                    }
+                    
+                    displayHistory(response.history || []);
+                });
+            } else {
+                // In web context - direct API call
+                const authToken = localStorage.getItem('authToken');
+                if (!authToken) {
+                    historyContent.innerHTML = '<div class="no-history">You need to be logged in to view history.</div>';
+                    return;
+                }
+
+                fetch('http://127.0.0.1:5000/history', {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch history');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    displayHistory(data.history || []);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    historyContent.innerHTML = '<div class="no-history">Error retrieving history. Please make sure you are logged in.</div>';
+                });
+            }
+        }
+
+        function displayHistory(history) {
+            const historyContent = document.getElementById('historyContent');
+            
+            if (!history || history.length === 0) {
+                historyContent.innerHTML = '<div class="no-history">No browsing history found.</div>';
+                return;
+            }
+
+            let tableHtml = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date & Time</th>
+                            <th>URL</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            history.forEach(item => {
+                const date = new Date(item.timestamp);
+                const formattedDate = date.toLocaleString();
+                const statusClass = item.status === 'phishing' ? 'status-phishing' : 'status-legitimate';
+                
+                tableHtml += `
+                    <tr>
+                        <td>${formattedDate}</td>
+                        <td><a href="${item.url}" target="_blank">${item.url}</a></td>
+                        <td class="${statusClass}">${item.status}</td>
+                    </tr>
+                `;
+            });
+
+            tableHtml += `
+                    </tbody>
+                </table>
+            `;
+
+            historyContent.innerHTML = tableHtml;
+        }
+
+        function clearHistory() {
+            if (!confirm('Are you sure you want to clear your browsing history?')) {
+                return;
+            }
+
+            if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+                // In extension context
+                chrome.runtime.sendMessage({ type: 'clear_history' }, function(response) {
+                    if (chrome.runtime.lastError) {
+                        console.error("Error clearing history:", chrome.runtime.lastError);
+                        alert('Error clearing history.');
+                        return;
+                    }
+                    
+                    if (response.success) {
+                        loadHistory();
+                    } else {
+                        alert('Error clearing history: ' + (response.error || 'Unknown error'));
+                    }
+                });
+            } else {
+                // In web context - direct API call
+                const authToken = localStorage.getItem('authToken');
+                if (!authToken) {
+                    alert('You need to be logged in to clear history.');
+                    return;
+                }
+
+                fetch('http://127.0.0.1:5000/clear_history', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Failed to clear history');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    loadHistory();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error clearing history. Please try again.');
+                });
+            }
+        }
+    </script>
+</body>
+</html>

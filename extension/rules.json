@@ -1,0 +1,14 @@
+[
+    {
+      "id": 1,
+      "priority": 1,
+      "action": { "type": "block" },
+      "condition": { "urlFilter": "*goog1e-login.com*", "resourceTypes": ["main_frame"] }
+    },
+    {
+      "id": 2,
+      "priority": 1,
+      "action": { "type": "redirect", "redirect": { "url": "https://www.google.com" } },
+      "condition": { "urlFilter": "*goog1e-login.com*", "resourceTypes": ["main_frame"] }
+    }
+  ]

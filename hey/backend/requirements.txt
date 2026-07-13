@@ -1,0 +1,9 @@
+Flask
+Flask-PyMongo
+flask_bcrypt
+gunicorn
+scikit-learn
+xgboost
+flask_cors
+Flask_SQLAlchemy 
+psycopg2-binary
